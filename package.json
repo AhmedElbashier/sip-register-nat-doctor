@@ -1,0 +1,18 @@
+{
+  "name": "sip-register-nat-doctor",
+  "version": "0.1.0",
+  "description": "Explain why a softphone shows Registered but inbound calls never ring: reads a text SIP trace of REGISTER / 200 OK / INVITE plus keepalives, checks the stored Contact (RFC 3261, RFC 3581 rport/received), the NAT binding vs re-REGISTER and keepalive gaps (RFC 4787, RFC 5626 Outbound), and names the likely cause and fix.",
+  "type": "module",
+  "bin": { "sip-register-nat-doctor": "src/cli.ts" },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "traces": "node scripts/gen-traces.ts",
+    "demo": "node src/cli.ts traces/*.sip --color"
+  },
+  "keywords": ["sip", "voip", "register", "nat", "rfc3261", "rfc3581", "rfc5626", "rport", "keepalive", "kamailio", "asterisk", "pjsip", "webrtc", "softphone", "troubleshooting"],
+  "author": "Ahmed Elbashier",
+  "license": "MIT",
+  "devDependencies": { "typescript": "~5.9.3", "@types/node": "^22.0.0" }
+}

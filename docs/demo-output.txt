@@ -1,0 +1,146 @@
+== traces/01-fixed-contact-short-expires.sip  (17 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:40123 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@192.168.1.20:5060>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@192.168.1.20:5060>;expires=60;received="sip:203.0.113.7:40123"  -> granted 60 s
+  REGISTER x7 (1 challenged), 200 OK at 0.1, 55.0, 110.0, 165.0, 220.0, 275.0 s  | keepalive evidence: 5x re-REGISTER
+  INVITE at 300.0 s -> 203.0.113.7:40123  sent 1x, responses: 100, 180
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:40123 (Via received/rport); the UA put 192.168.1.20:5060 in its Via. That difference is the NAT.
+    OK    CONTACT_FIXED               UA sent Contact <sip:1001@192.168.1.20:5060> (an RFC 1918 private address); the registrar kept it but recorded the source 203.0.113.7:40123 as ;received (Kamailio: fix_nated_register() with received_avp, or add_contact_alias()). INVITEs go to 203.0.113.7:40123.
+    INFO  OUTBOUND_ABSENT             No ;reg-id / +sip.instance in the Contact: RFC 5626 Outbound is not in use, so nothing in the protocol obliges the UA to send keepalives; the NAT binding lives only as long as packets keep flowing.
+    OK    INVITE_RINGS                INVITE at 300.0 s to 203.0.113.7:40123 got 100, 180: the phone rings.
+  Diagnosis:
+    -> Registered: 6 x 200 OK, granted 60 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 55.0 s (assumed NAT timeout 120 s).
+    -> Looks correct: the stored target is reachable and the NAT binding stays warm.
+
+== traces/02-registrar-stores-private-contact.sip  (11 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:40123 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@192.168.1.20:5060>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@192.168.1.20:5060>;expires=3600  -> granted 3600 s
+  REGISTER x2 (1 challenged), 200 OK at 0.1 s  | keepalive evidence: none
+  INVITE at 45.0 s -> 192.168.1.20:5060  sent 7x, responses: none
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:40123 (Via received/rport); the UA put 192.168.1.20:5060 in its Via. That difference is the NAT.
+    ERROR CONTACT_STORED_PRIVATE      REGISTER came from 203.0.113.7:40123, but the registrar stored Contact <sip:1001@192.168.1.20:5060> (an RFC 1918 private address) with no received/alias fix-up. RFC 3261 10.3 binds exactly the Contact the UA sent, so an INVITE to sip:1001@example.com is sent to 192.168.1.20:5060, which nobody outside the UA's LAN can reach.
+    INFO  OUTBOUND_ABSENT             No ;reg-id / +sip.instance in the Contact: RFC 5626 Outbound is not in use, so nothing in the protocol obliges the UA to send keepalives; the NAT binding lives only as long as packets keep flowing.
+    WARN  EXPIRES_EXCEEDS_NAT_TIMEOUT Registrar granted 3600 s, longer than the assumed NAT UDP timeout of 120 s (--nat-timeout), and no keepalive traffic from the UA is in the trace. Between re-REGISTERs the binding can sit idle for up to 3600 s.
+    ERROR INVITE_TO_UNROUTABLE        INVITE for sip:1001@example.com (call-02@198.51.100.10) at 45.0 s is sent to 192.168.1.20:5060, an RFC 1918 private address taken from the stored Contact. Sent 7x, no response.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 3600 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 44.9 s (assumed NAT timeout 120 s).
+    -> Likely cause: INVITE_TO_UNROUTABLE.
+    -> Fix: Registrar-side contact fixing. Kamailio: fix_nated_register() before save(), with received_avp set to the same AVP in nathelper and registrar (or add_contact_alias() + handle_ruri_alias()); fix_nated_contact() for dialog-forming requests. Asterisk PJSIP: rewrite_contact=yes on the endpoint (with force_rport=yes, and max_contacts=1 + remove_existing=yes on the AoR so refreshes replace the old contact).
+    -> Also: EXPIRES_EXCEEDS_NAT_TIMEOUT -> Keep the NAT binding warm with packets *from* the UA more often than the NAT timeout: client keepalives (RFC 5626 4.4: STUN for UDP, double-CRLF for TCP/TLS), or server pings the UA must answer (Kamailio nathelper natping_interval with sipping_from for SIP OPTIONS pings, or nat_traversal nat_keepalive(); Asterisk qualify_frequency on the AoR). Or have the registrar grant a shorter Expires so the re-REGISTER itself refreshes the binding.
+
+== traces/03-binding-expired-no-keepalive.sip  (11 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:40123 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@192.168.1.20:5060>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@203.0.113.7:40123>;expires=3600  -> granted 3600 s
+  REGISTER x2 (1 challenged), 200 OK at 0.1 s  | keepalive evidence: none
+  INVITE at 600.0 s -> 203.0.113.7:40123  sent 7x, responses: none
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:40123 (Via received/rport); the UA put 192.168.1.20:5060 in its Via. That difference is the NAT.
+    OK    CONTACT_FIXED               UA sent Contact <sip:1001@192.168.1.20:5060> (an RFC 1918 private address); the registrar stored the source address 203.0.113.7:40123 instead (Asterisk PJSIP rewrite_contact=yes behaves like this).
+    INFO  OUTBOUND_ABSENT             No ;reg-id / +sip.instance in the Contact: RFC 5626 Outbound is not in use, so nothing in the protocol obliges the UA to send keepalives; the NAT binding lives only as long as packets keep flowing.
+    WARN  EXPIRES_EXCEEDS_NAT_TIMEOUT Registrar granted 3600 s, longer than the assumed NAT UDP timeout of 120 s (--nat-timeout), and no keepalive traffic from the UA is in the trace. Between re-REGISTERs the binding can sit idle for up to 3600 s.
+    ERROR BINDING_LIKELY_EXPIRED      No packet from the UA for 599.9 s (0.1 s -> 600.0 s, the INVITE). With a NAT UDP timeout of 120 s the mapping for 203.0.113.7:40123 would be gone at 120.1 s, before the INVITE at 600.0 s. The registrar still shows the binding as valid.
+    ERROR INVITE_UNANSWERED           INVITE at 600.0 s to 203.0.113.7:40123 sent 7x with no response at all (not even 100 Trying). The registrar thinks the UA is there; the packets are not reaching it.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 3600 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 599.9 s (assumed NAT timeout 120 s).
+    -> Likely cause: BINDING_LIKELY_EXPIRED.
+    -> Fix: Keep the NAT binding warm with packets *from* the UA more often than the NAT timeout: client keepalives (RFC 5626 4.4: STUN for UDP, double-CRLF for TCP/TLS), or server pings the UA must answer (Kamailio nathelper natping_interval with sipping_from for SIP OPTIONS pings, or nat_traversal nat_keepalive(); Asterisk qualify_frequency on the AoR). Or have the registrar grant a shorter Expires so the re-REGISTER itself refreshes the binding.
+
+== traces/04-server-qualify-keeps-binding.sip  (25 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:40123 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@192.168.1.20:5060>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@203.0.113.7:40123>;expires=3600  -> granted 3600 s
+  REGISTER x2 (1 challenged), 200 OK at 0.1 s  | keepalive evidence: 9x OPTIONS answered by UA
+  INVITE at 600.0 s -> 203.0.113.7:40123  sent 1x, responses: 100, 180
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:40123 (Via received/rport); the UA put 192.168.1.20:5060 in its Via. That difference is the NAT.
+    OK    CONTACT_FIXED               UA sent Contact <sip:1001@192.168.1.20:5060> (an RFC 1918 private address); the registrar stored the source address 203.0.113.7:40123 instead (Asterisk PJSIP rewrite_contact=yes behaves like this).
+    INFO  OUTBOUND_ABSENT             No ;reg-id / +sip.instance in the Contact: RFC 5626 Outbound is not in use, so nothing in the protocol obliges the UA to send keepalives; the NAT binding lives only as long as packets keep flowing.
+    OK    KEEPALIVE_OK                Keepalive traffic from the UA (9x OPTIONS answered by UA); longest silence 60.0 s, under the assumed NAT timeout of 120 s.
+    OK    INVITE_RINGS                INVITE at 600.0 s to 203.0.113.7:40123 got 100, 180: the phone rings.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 3600 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 60.0 s (assumed NAT timeout 120 s).
+    -> Looks correct: the stored target is reachable and the NAT binding stays warm.
+
+== traces/05-cgnat-contact-no-rport.sip  (9 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:5060 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@100.64.12.7:5060>  (RFC 6598 shared (carrier-grade NAT) space)
+  Contact stored  <sip:1001@100.64.12.7:5060>;expires=600  -> granted 600 s
+  REGISTER x1, 200 OK at 0.0 s  | keepalive evidence: none
+  INVITE at 30.0 s -> 100.64.12.7:5060  sent 7x, responses: none
+  NAT timeout assumed 120 s (--nat-timeout)
+    WARN  VIA_NO_RPORT                REGISTER top Via "SIP/2.0/UDP 100.64.12.7:5060" has no ;rport. Without it the registrar answers to the Via sent-by port instead of the NAT's source port (RFC 3581 section 3: the client MAY include an empty rport to ask for symmetric response routing). Asterisk PJSIP force_rport=yes (default yes) treats every request as if rport were present.
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7 (Via received); the UA put 100.64.12.7:5060 in its Via. That difference is the NAT.
+    ERROR CONTACT_STORED_PRIVATE      REGISTER came from 203.0.113.7:5060, but the registrar stored Contact <sip:1001@100.64.12.7:5060> (RFC 6598 shared (carrier-grade NAT) space) with no received/alias fix-up. RFC 3261 10.3 binds exactly the Contact the UA sent, so an INVITE to sip:1001@example.com is sent to 100.64.12.7:5060, which nobody outside the UA's LAN can reach.
+    INFO  OUTBOUND_ABSENT             No ;reg-id / +sip.instance in the Contact: RFC 5626 Outbound is not in use, so nothing in the protocol obliges the UA to send keepalives; the NAT binding lives only as long as packets keep flowing.
+    WARN  EXPIRES_EXCEEDS_NAT_TIMEOUT Registrar granted 600 s, longer than the assumed NAT UDP timeout of 120 s (--nat-timeout), and no keepalive traffic from the UA is in the trace. Between re-REGISTERs the binding can sit idle for up to 600 s.
+    ERROR INVITE_TO_UNROUTABLE        INVITE for sip:1001@example.com (call-05@198.51.100.10) at 30.0 s is sent to 100.64.12.7:5060, RFC 6598 shared (carrier-grade NAT) space taken from the stored Contact. Sent 7x, no response.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 600 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 30.0 s (assumed NAT timeout 120 s).
+    -> Likely cause: INVITE_TO_UNROUTABLE.
+    -> Fix: Registrar-side contact fixing. Kamailio: fix_nated_register() before save(), with received_avp set to the same AVP in nathelper and registrar (or add_contact_alias() + handle_ruri_alias()); fix_nated_contact() for dialog-forming requests. Asterisk PJSIP: rewrite_contact=yes on the endpoint (with force_rport=yes, and max_contacts=1 + remove_existing=yes on the AoR so refreshes replace the old contact).
+    -> Also: EXPIRES_EXCEEDS_NAT_TIMEOUT -> Keep the NAT binding warm with packets *from* the UA more often than the NAT timeout: client keepalives (RFC 5626 4.4: STUN for UDP, double-CRLF for TCP/TLS), or server pings the UA must answer (Kamailio nathelper natping_interval with sipping_from for SIP OPTIONS pings, or nat_traversal nat_keepalive(); Asterisk qualify_frequency on the AoR). Or have the registrar grant a shorter Expires so the re-REGISTER itself refreshes the binding.
+
+== traces/06-outbound-tcp-crlf-keepalive.sip  (7 SIP messages, 12 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  TCP from 203.0.113.7:41877 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@192.168.1.20:52011;transport=tcp>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@192.168.1.20:52011;transport=tcp>;reg-id=1;+sip.instance="<urn:uuid:00000000-0000-4000-8000-000000000006>";expires=3600  -> granted 3600 s
+  REGISTER x2 (1 challenged), 200 OK at 0.1 s  | keepalive evidence: 6x crlf-ping from UA, 6x CRLF pong to UA
+  INVITE at 600.0 s -> 203.0.113.7:41877  sent 1x, responses: 100, 180
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:41877 (Via received/rport); the UA put 192.168.1.20:52011 in its Via. That difference is the NAT.
+    OK    CONTACT_VIA_FLOW            Stored Contact <sip:1001@192.168.1.20:52011;transport=tcp> is an RFC 1918 private address, which is expected with SIP Outbound: the registrar sends INVITEs for this instance back over the flow the REGISTER arrived on (203.0.113.7:41877), not to the Contact address (RFC 5626 sections 5.3 and 6).
+    INFO  OUTBOUND_IN_USE             SIP Outbound flow: Contact has +sip.instance and reg-id, 200 OK has Require: outbound, Flow-Timer: 120. The registrar routes INVITEs back over this flow and the UA MUST keep it alive (RFC 5626 4.4: keepalives at least every 120 s).
+    OK    KEEPALIVE_OK                Keepalive traffic from the UA (6x crlf-ping from UA); longest silence 118.0 s, under the assumed NAT timeout of 120 s.
+    OK    INVITE_RINGS                INVITE at 600.0 s to 203.0.113.7:41877 got 100, 180: the phone rings.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 3600 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 118.0 s (assumed NAT timeout 120 s).
+    -> Looks correct: the stored target is reachable and the NAT binding stays warm.
+
+== traces/07-outbound-ignored-by-registrar.sip  (9 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:40999 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@10.20.30.40:5060>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@10.20.30.40:5060>;reg-id=1;+sip.instance="<urn:uuid:00000000-0000-4000-8000-000000000007>";expires=3600  -> granted 3600 s
+  REGISTER x1, 200 OK at 0.0 s  | keepalive evidence: none
+  INVITE at 20.0 s -> 10.20.30.40:5060  sent 7x, responses: none
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:40999 (Via received/rport); the UA put 10.20.30.40:5060 in its Via. That difference is the NAT.
+    ERROR CONTACT_STORED_PRIVATE      REGISTER came from 203.0.113.7:40999, but the registrar stored Contact <sip:1001@10.20.30.40:5060> (an RFC 1918 private address) with no received/alias fix-up. RFC 3261 10.3 binds exactly the Contact the UA sent, so an INVITE to sip:1001@example.com is sent to 10.20.30.40:5060, which nobody outside the UA's LAN can reach.
+    WARN  OUTBOUND_NOT_SUPPORTED      Contact has +sip.instance and reg-id, but the 200 OK has no Require: outbound. RFC 5626 4.2.1: then "the UA has potentially registered an un-routable contact".
+    WARN  EXPIRES_EXCEEDS_NAT_TIMEOUT Registrar granted 3600 s, longer than the assumed NAT UDP timeout of 120 s (--nat-timeout), and no keepalive traffic from the UA is in the trace. Between re-REGISTERs the binding can sit idle for up to 3600 s.
+    ERROR INVITE_TO_UNROUTABLE        INVITE for sip:1001@example.com (call-07@198.51.100.10) at 20.0 s is sent to 10.20.30.40:5060, an RFC 1918 private address taken from the stored Contact. Sent 7x, no response.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 3600 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 20.0 s (assumed NAT timeout 120 s).
+    -> Likely cause: INVITE_TO_UNROUTABLE.
+    -> Fix: Registrar-side contact fixing. Kamailio: fix_nated_register() before save(), with received_avp set to the same AVP in nathelper and registrar (or add_contact_alias() + handle_ruri_alias()); fix_nated_contact() for dialog-forming requests. Asterisk PJSIP: rewrite_contact=yes on the endpoint (with force_rport=yes, and max_contacts=1 + remove_existing=yes on the AoR so refreshes replace the old contact).
+    -> Also: OUTBOUND_NOT_SUPPORTED -> Either enable RFC 5626 Outbound on the registrar/edge proxy (Require: outbound, Flow-Timer) or stop advertising reg-id/+sip.instance and fall back to registrar-side contact fixing plus keepalives.
+
+== traces/08-keepalive-slower-than-nat.sip  (13 SIP messages, 0 keepalive packets, 1 AOR)
+  AOR sip:1001@example.com  UDP from 203.0.113.7:40123 to registrar 198.51.100.10:5060
+  Contact sent    <sip:1001@192.168.1.20:5060>  (an RFC 1918 private address)
+  Contact stored  <sip:1001@192.168.1.20:5060>;expires=1800;received="sip:203.0.113.7:40123"  -> granted 1800 s
+  REGISTER x2 (1 challenged), 200 OK at 0.1 s  | keepalive evidence: 2x OPTIONS from UA
+  INVITE at 530.0 s -> 203.0.113.7:40123  sent 7x, responses: none
+  NAT timeout assumed 120 s (--nat-timeout)
+    INFO  VIA_RECEIVED                Registrar saw the REGISTER from 203.0.113.7:40123 (Via received/rport); the UA put 192.168.1.20:5060 in its Via. That difference is the NAT.
+    OK    CONTACT_FIXED               UA sent Contact <sip:1001@192.168.1.20:5060> (an RFC 1918 private address); the registrar kept it but recorded the source 203.0.113.7:40123 as ;received (Kamailio: fix_nated_register() with received_avp, or add_contact_alias()). INVITEs go to 203.0.113.7:40123.
+    INFO  OUTBOUND_ABSENT             No ;reg-id / +sip.instance in the Contact: RFC 5626 Outbound is not in use, so nothing in the protocol obliges the UA to send keepalives; the NAT binding lives only as long as packets keep flowing.
+    WARN  KEEPALIVE_TOO_SLOW          Keepalive traffic from the UA (2x OPTIONS from UA), but the longest silence is 180.0 s, over the assumed NAT timeout of 120 s.
+    ERROR BINDING_LIKELY_EXPIRED      No packet from the UA for 170.0 s (360.0 s -> 530.0 s, the INVITE). With a NAT UDP timeout of 120 s the mapping for 203.0.113.7:40123 would be gone at 480.0 s, before the INVITE at 530.0 s. The registrar still shows the binding as valid. An earlier gap already exceeded it; after a mapping is gone, the UA's next packet can open a new one, possibly on a different public port than the 203.0.113.7:40123 the registrar stored (longest gap: 180.0 s).
+    ERROR INVITE_UNANSWERED           INVITE at 530.0 s to 203.0.113.7:40123 sent 7x with no response at all (not even 100 Trying). The registrar thinks the UA is there; the packets are not reaching it.
+  Diagnosis:
+    -> Registered: 1 x 200 OK, granted 1800 s. The softphone shows "Registered" either way.
+    -> Longest silence from the UA: 180.0 s (assumed NAT timeout 120 s).
+    -> Likely cause: BINDING_LIKELY_EXPIRED.
+    -> Fix: Keep the NAT binding warm with packets *from* the UA more often than the NAT timeout: client keepalives (RFC 5626 4.4: STUN for UDP, double-CRLF for TCP/TLS), or server pings the UA must answer (Kamailio nathelper natping_interval with sipping_from for SIP OPTIONS pings, or nat_traversal nat_keepalive(); Asterisk qualify_frequency on the AoR). Or have the registrar grant a shorter Expires so the re-REGISTER itself refreshes the binding.
+

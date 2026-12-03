@@ -1,0 +1,32 @@
+
+> sip-register-nat-doctor@0.1.0 test
+> node --test "test/*.test.ts"
+
+✔ default NAT timeout is the RFC 4787 REQ-5 floor of two minutes (1.643049ms)
+✔ 01 fixed Contact (;received=), 60 s expires, re-REGISTER every 55 s: rings, no errors (4.061615ms)
+✔ 02 registrar stores the private Contact: INVITE goes to 192.168.1.20, Timer A retransmits 7x (1.007898ms)
+✔ 03 Contact rewritten to the source but 3600 s with no keepalives: binding expired before the INVITE (0.535616ms)
+✔ 03 with a NAT timeout longer than the silence the binding is not blamed (0.541618ms)
+✔ 04 server OPTIONS answered by the UA every 60 s keep the binding warm: rings (0.733062ms)
+✔ 05 CGNAT Contact and a Via without ;rport (0.513024ms)
+✔ 06 RFC 5626 Outbound over TCP with CRLF keepalives: private Contact is fine, rings (0.790474ms)
+✔ 07 Outbound requested but no Require: outbound in the 200 OK (0.913135ms)
+✔ 08 keepalives every 180 s: expired at --nat-timeout 120, not at 300 (0.90314ms)
+✔ inbound-only pings do not count as keepalive evidence (RFC 4787 REQ-6) (0.54969ms)
+✔ granted expiry: Contact ;expires= wins over the Expires header (RFC 3261 10.2.4) (0.301473ms)
+✔ effective target: received=, alias= and plain URI (0.189703ms)
+✔ no 200 OK at all is reported as NOT_REGISTERED (0.215406ms)
+✔ RFC 1918, RFC 6598 CGNAT and friends are unroutable from outside (1.136198ms)
+✔ hostOf strips ports (0.227022ms)
+✔ capture line: ngrep style with transport letter and microseconds (1.228184ms)
+✔ keepalive payloads: RFC 5626 double-CRLF ping / CRLF pong, STUN, zero-byte UDP ping (0.252484ms)
+✔ parseCapture separates SIP messages from keepalive blocks; compact headers work (0.798851ms)
+✔ parseUri: params, port, name-addr; header params stay outside (0.321452ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 104.100575
