@@ -20,7 +20,7 @@ This small, dependency-free TypeScript CLI reads a text SIP trace of REGISTER / 
 | `VIA_NO_RPORT` | warn | UDP REGISTER whose top Via has no `;rport` (RFC 3581 section 3). Responses go to the Via sent-by port, not the NAT's source port |
 | `RESPONSE_NO_RECEIVED` / `RESPONSE_RPORT_EMPTY` | warn | the 200 OK Via does not record the source IP / port (RFC 3261 18.2.1, RFC 3581 section 4) |
 | `VIA_RECEIVED` | info | what the registrar saw (received/rport) vs what the UA wrote in its Via: that difference is the NAT |
-| `CONTACT_STORED_PRIVATE` | error | the REGISTER came from a public address but the 200 OK Contact is RFC 1918, RFC 6598 CGNAT (`100.64.0.0/10`), loopback or link-local with no `received` / `alias` fix-up |
+| `CONTACT_STORED_PRIVATE` | error | the REGISTER came from a public address but the 200 OK Contact is RFC 1918, RFC 6598 CGNAT (`100.64.0.0/10`), loopback or link-local (IPv6 too: `fc00::/7` unique local, `fe80::/10`, `::1`, and IPv4-mapped `::ffff:a.b.c.d` is judged by its IPv4 address) with no `received` / `alias` fix-up |
 | `CONTACT_FIXED` | ok | private Contact, but the registrar stored the source: Kamailio-style `;received="sip:ip:port"` or `;alias=ip~port~proto`, or a Contact rewritten to the source (Asterisk `rewrite_contact=yes` style) |
 | `CONTACT_VIA_FLOW` | ok | private Contact with RFC 5626 Outbound accepted: INVITEs go back over the flow, not to the Contact |
 | `OUTBOUND_IN_USE` / `OUTBOUND_NOT_SUPPORTED` / `OUTBOUND_ABSENT` | info / warn / info | Contact `;reg-id` + `+sip.instance` vs `Require: outbound` (and `Flow-Timer`) in the 200 OK (RFC 5626 4.2.1) |

@@ -120,3 +120,14 @@ test('no 200 OK at all is reported as NOT_REGISTERED', () => {
   const [b] = analyzeTrace(t).bindings;
   assert.ok(codes(b, 'error').includes('NOT_REGISTERED'));
 });
+
+test('02 with an IPv6 Contact: ULA and IPv4-mapped private Contacts are still CONTACT_STORED_PRIVATE', () => {
+  const text = readFileSync(new URL('../traces/02-registrar-stores-private-contact.sip', import.meta.url), 'utf8');
+  for (const [addr, label] of [['[fd12:3456:789a::20]', /IPv6 unique local/], ['[::ffff:192.168.1.20]', /RFC 1918 private address, IPv4-mapped/]] as const) {
+    const [b] = analyzeTrace(text.replaceAll('192.168.1.20:5060', `${addr}:5060`)).bindings;
+    const f = b.findings.find((x) => x.code === 'CONTACT_STORED_PRIVATE');
+    assert.ok(f, addr);
+    assert.match(f.message, label);
+    assert.equal(b.likelyCause, 'INVITE_TO_UNROUTABLE', addr);
+  }
+});

@@ -52,10 +52,20 @@ const SCOPE_LABEL: Record<Scope, string> = {
   private: 'an RFC 1918 private address', cgnat: 'RFC 6598 shared (carrier-grade NAT) space', loopback: 'a loopback address',
   'link-local': 'a link-local address', documentation: 'public (RFC 5737 documentation range)', public: 'public', hostname: 'a hostname', ipv6: 'IPv6',
 };
-export const scopeLabel = (host: string) => SCOPE_LABEL[scopeOf(host)];
+const SCOPE_LABEL_V6: Partial<Record<Scope, string>> = {
+  private: 'an IPv6 unique local address (RFC 4193 fc00::/7)', loopback: 'the IPv6 loopback address',
+  'link-local': 'an IPv6 link-local address (fe80::/10)', documentation: 'public (RFC 3849 documentation range)', ipv6: 'global IPv6',
+};
+export function scopeLabel(host: string): string {
+  const scope = scopeOf(host);
+  if (!host.includes(':')) return SCOPE_LABEL[scope];
+  if (/^\[?::ffff:/i.test(host)) return `${SCOPE_LABEL[scope]}, IPv4-mapped`;
+  return SCOPE_LABEL_V6[scope] ?? SCOPE_LABEL[scope];
+}
 
 const fmt = (s: number) => `${s.toFixed(1)} s`;
-const hostPort = (u: SipUri) => `${u.host}:${u.port ?? 5060}`;
+// IPv6 hosts keep their brackets so hostOf() can split the port off again (RFC 3261 25.1 IPv6reference).
+const hostPort = (u: SipUri) => `${u.host.includes(':') ? `[${u.host}]` : u.host}:${u.port ?? 5060}`;
 
 /** Expiration the registrar granted for one Contact: its ;expires= param, else the Expires header (RFC 3261 10.2.4). */
 export function grantedExpires(ok: SipMessage, contact: string): number | undefined {
